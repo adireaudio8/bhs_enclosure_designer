@@ -23,5 +23,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      # A new advisory in what ships stops the check here, so that it is seen.
+      # Fix the dependency properly; never `npm audit fix --force`.
+      - run: npm audit --omit=dev
       - run: npm test
       - run: npm run check

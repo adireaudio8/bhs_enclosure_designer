@@ -1,5 +1,17 @@
 # BHS Enclosure Designer App
 
+**December 1, 2026 security update:** Next.js moved from 16.2.7 to 16.4.6, the version
+the calculator has run since November 25, and the other packages the audit flagged
+moved to fixed versions in the lock file (`sharp`, `cross-spawn`, `dompurify`,
+`source-map-js`, `fflate`, `baseline-browser-mapping`; for development, Vite and
+Vitest). `npm audit --omit=dev` had reported 8 findings, 2 of them critical, and now
+reports none. No designer code changed; engine, pricing and geometry are unchanged.
+Tests, type check, engine parity and production build pass, and a local copy answered
+51 requests with the same statuses and content as before (new: route answers are
+compressed, and Next.js is stricter with malformed requests). The automatic check now
+runs `npm audit --omit=dev` after the install, so a new advisory stops it and is seen.
+`@shopify/cli` stays at 4.1.0 (two low findings in a development tool).
+
 **November 14, 2026 never-use brand logos:** a brand marked "Never use this brand's
 logo" in the calculator's Manage Logos (app_settings `logo_never_brands`) is no longer
 offered as a top logo and never appears in the 3D preview (the brand-logo route
