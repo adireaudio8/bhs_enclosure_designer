@@ -28,7 +28,7 @@
     "zustand": "^5.0.10"
   },
   "devDependencies": {
-    "@shopify/cli": "4.1.0",
+    "@shopify/cli": "4.9.6",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

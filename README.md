@@ -10,7 +10,9 @@ Tests, type check, engine parity and production build pass, and a local copy ans
 51 requests with the same statuses and content as before (new: route answers are
 compressed, and Next.js is stricter with malformed requests). The automatic check now
 runs `npm audit --omit=dev` after the install, so a new advisory stops it and is seen.
-`@shopify/cli` stays at 4.1.0 (two low findings in a development tool).
+Later that day `@shopify/cli`, the development tool behind the `shopify:` scripts, moved
+from 4.1.0 to 4.9.6, which cleared the last two (low) findings: `npm audit` now reports
+none, development tools included. The tool is not part of the running app.
 
 **November 14, 2026 never-use brand logos:** a brand marked "Never use this brand's
 logo" in the calculator's Manage Logos (app_settings `logo_never_brands`) is no longer
