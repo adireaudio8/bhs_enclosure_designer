@@ -4,6 +4,29 @@ This repo is the Vercel-hosted storefront app for the Basshead Supply custom
 enclosure designer. The Shopify app exists to expose the Vercel app through an
 app proxy and grant the server enough Admin API access to create draft orders.
 
+## Before You Run The Tool: Which Shopify Account
+
+Andrew has more than one Shopify account. The tool has to be signed in with the account
+whose organization owns this app. With any other account Shopify refuses it: "You are
+not a member of the requested organization". On December 1, 2026 the tool on Andrew's
+computer was signed in under another account and could not read the app (customers were
+not affected: the running app does not use the tool).
+
+```powershell
+npx shopify auth login
+npm run shopify:info
+```
+
+The first command opens the browser, where the owner of the account chooses it and
+confirms. `shopify:info` only reads, and it has to show this app before anything else is
+run. Do not run `shopify:deploy` to try a sign-in: it sends this repo's settings to
+Shopify. Do not answer "create a new app" in `shopify:link`: it would make a second app.
+The steps, in order, are in the calculator's `docs/SHOPIFY_CLI_UPDATE_2026-12-01.md`.
+
+The live store answers to two names: `basshead-supply.myshopify.com` and
+`kwkigz-8k.myshopify.com`, the one Shopify sends in its requests. Both forward to
+`bassheadsupply.com`.
+
 ## Create Or Link The App
 
 From this repo root:
