@@ -24,8 +24,9 @@ import {
   trackDesignerView,
   trackDesignerFirstInteraction,
   trackDesignerPriceCalculated,
-  trackDesignerAddToCart,
-  trackDesignerInitiateCheckout,
+  trackDesignerCheckoutAttempt,
+  trackDesignerCheckoutReady,
+  trackDesignerCheckoutError,
 } from '@/lib/analytics';
 import {
   useEnclosureStore,
@@ -286,10 +287,9 @@ export default function CustomEnclosureDesigner() {
   const firedFirstInteractionRef = useRef(false);
   useEffect(() => {
     if (hasInteracted && !firedFirstInteractionRef.current) {
-      firedFirstInteractionRef.current = true;
-      trackDesignerFirstInteraction('any');
+      firedFirstInteractionRef.current = trackDesignerFirstInteraction('any');
     }
-  }, [hasInteracted]);
+  }, [hasInteracted, inputs]);
 
   useEffect(() => {
     // First mount: seed reasonable defaults so the 3D viewer has something
@@ -417,8 +417,7 @@ export default function CustomEnclosureDesigner() {
         // get a real quote back. Helps measure how many visitors make
         // it past the "saw a price" stage of the funnel.
         if (!firedPriceCalculatedRef.current && price > 0) {
-          firedPriceCalculatedRef.current = true;
-          trackDesignerPriceCalculated({
+          firedPriceCalculatedRef.current = trackDesignerPriceCalculated({
             price,
             tier,
             size: inputs.size,
@@ -752,11 +751,7 @@ export default function CustomEnclosureDesigner() {
       customLogoRequest,
     };
 
-    // Fire the standard "AddToCart" event BEFORE the API call so we
-    // capture the click intent regardless of whether the server-side
-    // checkout creation succeeds. Both GA4 and Meta Pixel use this canonical
-    // name for ecommerce funnel reports.
-    trackDesignerAddToCart({
+    trackDesignerCheckoutAttempt({
       price: pricing.price,
       size: designSpecs.size,
       quantity: designSpecs.quantity,
@@ -771,18 +766,23 @@ export default function CustomEnclosureDesigner() {
       });
       const data = (await res.json().catch(() => ({}))) as {
         checkoutUrl?: string;
+        price?: number;
         error?: string;
       };
       if (!res.ok) {
+        trackDesignerCheckoutError('request_failed');
         setCartState({
           status: 'error',
           message: data.error ?? `Checkout failed (${res.status})`,
         });
         return;
       }
-      // Success — fire InitiateCheckout (matches Meta/GA4 standard
-      // ecommerce funnel) and navigate to the Shopify checkout URL.
-      trackDesignerInitiateCheckout({ price: pricing.price });
+      if (typeof data.checkoutUrl !== 'string' || typeof data.price !== 'number' || !Number.isFinite(data.price) || data.price <= 0) {
+        trackDesignerCheckoutError('invalid_response');
+        setCartState({ status: 'error', message: 'Checkout could not be prepared. Please try again.' });
+        return;
+      }
+      trackDesignerCheckoutReady({ price: data.price, size: designSpecs.size, quantity: designSpecs.quantity, duty: designSpecs.duty });
       setCartState({ status: 'idle' });
       if (data.checkoutUrl) {
         navigateToCheckout(data.checkoutUrl);
@@ -790,6 +790,7 @@ export default function CustomEnclosureDesigner() {
         router.push('/cart');
       }
     } catch (err) {
+      trackDesignerCheckoutError('network_error');
       setCartState({
         status: 'error',
         message: err instanceof Error ? err.message : 'Network error',

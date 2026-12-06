@@ -43,8 +43,18 @@ export function renderDesignerProxyWrapper(
         }
 
         window.addEventListener('message', function(event) {
-          if (event.origin !== designerOrigin) return;
+          var designerFrame = document.getElementById('bhs-designer-frame');
+          if (!designerFrame) return;
           var data = event.data || {};
+          if (event.source === window.parent && event.origin === window.location.origin && window.parent !== window && data.type === 'bhs:analytics-consent') {
+            designerFrame.contentWindow.postMessage({ type: 'bhs:analytics-consent', analytics: data.analytics === true }, designerOrigin);
+            return;
+          }
+          if (event.origin !== designerOrigin || event.source !== designerFrame.contentWindow) return;
+          if (data.type === 'bhs:analytics-ready' || data.type === 'bhs:designer-analytics') {
+            if (window.parent !== window) window.parent.postMessage(data, window.location.origin);
+            return;
+          }
           if (data.type === resizeMessage) {
             var height = Math.ceil(Number(data.height));
             if (!Number.isFinite(height) || height < minimumHeight || height > maximumHeight) return;

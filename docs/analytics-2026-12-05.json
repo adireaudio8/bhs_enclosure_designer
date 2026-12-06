@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-05",
+  "baseCommit": "c6fe3a216ff593558eb007b1e4c3ea1115ef90db",
+  "themeCollectorCommit": "2e0a42f3ccc2dabe6a4cc6f07d43d318b9a0c7cf",
+  "behavior": [
+    "Designer events pass to the Shopify storefront through source/origin-checked iframe relays.",
+    "Storefront Shopify analytics permission gates every event; no pre-consent interaction replay.",
+    "Embedded Google tag configuration removed; direct/preview app pages no longer initialize independent GA4.",
+    "designer_checkout_attempt, designer_checkout_ready and designer_checkout_error separate intent and confirmed server response.",
+    "Google & YouTube owns standard checkout and purchase events. No synthetic add_to_cart or duplicate begin_checkout.",
+    "Only bounded size/count/duty/price/error codes cross the bridge. Notes, custom logo requests, customer IDs, pricing tiers and signed URL parameters are excluded."
+  ],
+  "verification": {
+    "typecheck": "passed",
+    "tests": 33,
+    "build": "passed"
+  },
+  "unchanged": [
+    "Pricing and engine revision",
+    "Checkout API business logic",
+    "Draft order creation and fulfillment data"
+  ],
+  "remainingChecks": [
+    "Live Shopify wrapper receipt in DebugView",
+    "Real checkout identity continuity requires a legitimate future checkout; no order was created for tests"
+  ]
+}
