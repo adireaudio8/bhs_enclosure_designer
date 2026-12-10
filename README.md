@@ -1,5 +1,26 @@
 # BHS Enclosure Designer App
 
+**December 10, 2026 box sizes, release 1 (built locally, not released):** shared engine
+`133ab3e7f0e7173ec353af6c15066076331915e3` writes every figure a customer reads with at
+most three decimal places (a whole number keeps one: 14.0) and the width as built, rounded
+up to an eighth of an inch (31.5, not 31.44). The Width box, the Summary (a typed tuning of
+32.5 shows 32.5 Hz, port area 20.25, port per cube 12.656), the size defaults (depth 10.925,
+net volume 4.8), the 3D view, the fit messages and the order (External dimensions
+31.5" W x 14.125" H x 26.063" D, the tuning, the production notes) follow it. The five
+window, terminal cup and subwoofer position boxes take any typed figure and move it to the
+nearest 0.125 on **Tab** or **Enter**, held inside the range (2.42 is 2.375; when that eighth
+is past the range's end, the end); typing an end the label shows keeps it; **Esc** puts the
+old figure back; the arrow keys and the box's own buttons move an eighth and stop at the last
+eighth inside the range; a box nobody typed in never moves. Their ranges round inward (2.4375
+shows 2.437), the figure kept is always inside the range itself, a figure inside its range is
+always shown inside its label, and a whole number keeps one decimal (0.0). A top-panel cup's
+label shows only ends its cup check accepts (-4.915: the engine works out the end -4.916,
+which its check refuses by a computer's hair). The order's offset lines round as its private
+snapshot does (-6.0625 is -6.062 in both). Ticking flush mounting on a Subs Up/Port Back
+design keeps three places in the port width (1.585, was 1.58). Prices, geometry, the shipping
+weight and the private production snapshot are unchanged. Tests (51), engine parity, type
+check and production build pass.
+
 **December 1, 2026 security update:** Next.js moved from 16.2.7 to 16.4.6, the version
 the calculator has run since November 25, and the other packages the audit flagged
 moved to fixed versions in the lock file (`sharp`, `cross-spawn`, `dompurify`,
@@ -210,7 +231,7 @@ The website UI intentionally exposes a customer-safe subset of the internal Desi
 Current coordinated engine revision:
 
 ```text
-612a67fab7f7b9cb8b3dc905931dfaea3359f553
+133ab3e7f0e7173ec353af6c15066076331915e3
 ```
 
 To refresh the vendored engine:

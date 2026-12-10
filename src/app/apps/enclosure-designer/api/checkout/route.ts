@@ -3,6 +3,7 @@ import {
   calculateEnclosure,
   checkSubwooferPlacement,
   checkTerminalPlacement,
+  formatFigure,
   generateCutList,
   resolveTerminalPanel,
   resolveTerminalPlacementOffset,
@@ -21,6 +22,7 @@ import { shopifyAdminGraphQL } from '@/lib/shopify-admin';
 import { normalizeCustomerNotes } from '@/lib/customer-notes';
 import { resolveTopLogoRequest } from '@/lib/top-logo-request';
 import { readNeverLogoBrandKeys } from '@/lib/never-logo-brands';
+import { externalDimensionsText } from '@/lib/design-figures';
 
 export const runtime = 'nodejs';
 
@@ -69,6 +71,7 @@ function estimateShippingWeightPounds(specs: DesignSpecs) {
   return Math.max(35, Math.round(externalVolumeCuFt * 32));
 }
 
+// The private snapshot's numbers keep this rounding (they are read by programs, not people).
 function round(value: unknown, digits = 2) {
   const number = Number(value);
   if (!Number.isFinite(number)) return 0;
@@ -76,13 +79,23 @@ function round(value: unknown, digits = 2) {
   return Math.round(number * multiplier) / multiplier;
 }
 
-function inch(value: unknown, digits = 2) {
-  return `${round(value, digits)}"`;
+// The order's text lines write a figure as the calculator and the website do: at most three
+// places, trailing zeros dropped, a whole number with one decimal (Andrew, December 8 to 10).
+// A missing figure is written 0.0, as it was written 0 before.
+function figure(value: unknown) {
+  const number = Number(value);
+  return formatFigure(Number.isFinite(number) ? number : 0);
 }
 
-function signedInch(value: unknown, digits = 3) {
-  const rounded = round(value, digits);
-  return `${rounded > 0 ? '+' : ''}${rounded}"`;
+function inch(value: unknown) {
+  return `${figure(value)}"`;
+}
+
+// An offset keeps the snapshot's own rounding (a half rounds up: -6.0625 is -6.062), so the
+// order's text and its snapshot never write one offset two ways; only its style is the text's.
+function signedInch(value: unknown) {
+  const rounded = round(value, 3);
+  return `${rounded > 0 ? '+' : ''}${formatFigure(rounded)}"`;
 }
 
 function yesNo(value: unknown) {
@@ -274,11 +287,15 @@ export async function POST(req: Request) {
       : specs.model || null,
     specs.configuration,
     `${specs.internalVolume} cu ft`,
-    `${specs.tuningFreq} Hz`,
+    `${figure(inputs.tuningFrequency)} Hz`,
   ]
     .filter(Boolean)
     .join(' | ');
 
+  // The text lines are written from this server's own calculation and the typed figures, not
+  // from the browser's rounded designSpecs, so a page opened before a release writes the same.
+  // The width is the built width (rounded up to an eighth); the height and depth as typed.
+  const externalDimensions = externalDimensionsText(calculations.boxWidth, inputs.boxHeight, inputs.boxDepth);
   const productionDetails = [
     `Production build details`,
     `Engine revision: ${engineRevision}`,
@@ -287,19 +304,19 @@ export async function POST(req: Request) {
     `Build type: ${inputs.enclosureType} (${specs.duty})`,
     `Sub qty/size: ${specs.quantity} ${specs.size}`,
     `Port qty: ${inputs.portQuantity}`,
-    `External dims: ${inch(specs.boxWidth)} W x ${inch(specs.boxHeight)} H x ${inch(specs.boxDepth)} D`,
+    `External dims: ${externalDimensions}`,
     `Internal dims: ${inch(calculations.internalWidth)} W x ${inch(calculations.internalHeight)} H x ${inch(calculations.internalDepthWithDB)} D`,
     `Net airspace: ${round(specs.internalVolume, 3)} cu ft (${round(calculations.netAirSpacePerChamber, 3)} cu ft/chamber)`,
-    `Tuning: ${round(specs.tuningFreq, 1)} Hz`,
-    `Port: width ${inch(inputs.portWidth)}, height ${inch(calculations.portHeight)}, area ${round(calculations.portArea, 2)} sq in, port/cube ${round(calculations.sqInPerCube, 2)}, L1 ${inch(calculations.portLength1)}, L2 ${inch(calculations.portLength2)}`,
-    `Sub cutout: ${inch(inputs.subCutoutDiameter)}; outside diameter: ${inch(inputs.outsideDiameter)}; displacement: ${round(inputs.subDisplacement, 3)} cu ft`,
+    `Tuning: ${figure(inputs.tuningFrequency)} Hz`,
+    `Port: width ${inch(inputs.portWidth)}, height ${inch(calculations.portHeight)}, area ${figure(calculations.portArea)} sq in, port/cube ${figure(calculations.sqInPerCube)}, L1 ${inch(calculations.portLength1)}, L2 ${inch(calculations.portLength2)}`,
+    `Sub cutout: ${inch(inputs.subCutoutDiameter)}; outside diameter: ${inch(inputs.outsideDiameter)}; displacement: ${figure(inputs.subDisplacement)} cu ft`,
     `Baffle fit: ${calculations.baffleCheck.status}; edge clearance ${inch(calculations.baffleCheck.edgeClearance)}; sub-to-sub gap ${inch(calculations.baffleCheck.subToSubGap)}`,
     `Subwoofer position: ${subwooferPlacement ? `${subwooferPlacement.safe ? 'Safe' : 'Unsafe'}; offset X ${signedInch(inputs.subwooferXOffset ?? 0)}, Y ${signedInch(inputs.subwooferYOffset ?? 0)}` : 'Centered on baffle'}`,
     `Extended port routing: ${yesNo(labyrinthActive)}; folds ${labyrinthFoldCount}`,
     `Flush mount: ${yesNo(inputs.recessedMounting)}`,
     `Top logo: ${topLogo.displayLabel}`,
     `Terminal cup: ${terminalPanelLabel(terminalPanel, inputs)}${terminalCustomized ? `, X offset ${signedInch(terminalOffset)}` : `, automatic X offset ${signedInch(terminalOffset)}`}; ${terminalPanel === 'Side Left' && inputs.enclosureConfiguration === 'Subs Up/Port Up' ? 'opening centered across panel height' : `opening 2.125" from ${terminalPanel === 'Top' ? 'inside floor (floor stock thickness added above outside bottom)' : 'panel bottom'}`}`,
-    `Plexi window: ${windowEnabled ? `${windowSize} on ${windowPanel}; plate ${inch(windowDimensions.plateW)} x ${inch(windowDimensions.plateH)}; cutout ${inch(windowDimensions.cutoutW)} x ${inch(windowDimensions.cutoutH)}; offset X ${signedInch(inputs.windowXOffset ?? 0)}, Y ${signedInch(inputs.windowYOffset ?? 0)}; corner radius ${inch(inputs.windowCornerRadius ?? 0.125, 3)}` : 'None'}`,
+    `Plexi window: ${windowEnabled ? `${windowSize} on ${windowPanel}; plate ${inch(windowDimensions.plateW)} x ${inch(windowDimensions.plateH)}; cutout ${inch(windowDimensions.cutoutW)} x ${inch(windowDimensions.cutoutH)}; offset X ${signedInch(inputs.windowXOffset ?? 0)}, Y ${signedInch(inputs.windowYOffset ?? 0)}; corner radius ${inch(inputs.windowCornerRadius ?? 0.125)}` : 'None'}`,
     `Pricing tier: ${validated.tier}`,
     `Lead time: ${validated.leadTimeDays} days`,
     `Estimated shipping weight: ${estimatedWeightPounds} lb`,
@@ -370,9 +387,9 @@ export async function POST(req: Request) {
     attr('Subwoofer quantity', specs.quantity),
     attr('Configuration', specs.configuration),
     attr('Duty', specs.duty),
-    attr('External dimensions', `${inch(specs.boxWidth)} W x ${inch(specs.boxHeight)} H x ${inch(specs.boxDepth)} D`),
+    attr('External dimensions', externalDimensions),
     attr('Net airspace', `${specs.internalVolume} cu ft`),
-    attr('Tuning', `${specs.tuningFreq} Hz`),
+    attr('Tuning', `${figure(inputs.tuningFrequency)} Hz`),
     attr('Flush mount', specs.flushMount ? 'Yes' : 'No'),
     attr('Plexi window', windowEnabled ? windowSize : 'None'),
     attr('Top logo', topLogo.displayLabel),

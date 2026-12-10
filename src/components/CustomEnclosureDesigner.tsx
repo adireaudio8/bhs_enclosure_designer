@@ -42,6 +42,8 @@ import {
   findNearestSafeOffsets,
   findNearestSafeWindowOffsets,
   findNearestSafeXOffset,
+  flushPortWidth,
+  formatFigure,
   getSafeOffsetRange,
   resolveDefaultWindowOffsets,
   resolveTerminalPanel,
@@ -60,10 +62,21 @@ import {
   enclosureTypeFor,
   materialKeyFromEnclosureType,
   suggestBoxDimensions,
-  subCountFromQuantity,
+  suggestNetVolume,
   type SupportedSize,
   type SubQuantityWord,
 } from '@/lib/subwoofer-presets';
+import {
+  POSITION_STEP,
+  acceptedRange,
+  builtWidthText,
+  positionText,
+  rangeLabel,
+  snapPosition,
+  stepPosition,
+  stepperBounds,
+  type PositionRange,
+} from '@/lib/design-figures';
 import {
   findCustomerModelVariant,
   type CustomerSubwooferBrand,
@@ -309,7 +322,7 @@ export default function CustomEnclosureDesigner() {
     setBoxHeight(dims.boxHeight);
     setPortWidth(defaults.recommendedPortWidthIn);
     setTuningFrequency(defaults.recommendedTuningHz);
-    setNetAirSpace(defaults.recommendedNetVolume * subCountFromQuantity(qty));
+    setNetAirSpace(suggestNetVolume(size, qty));
   }, [
     hasInteracted,
     inputs.size,
@@ -341,7 +354,7 @@ export default function CustomEnclosureDesigner() {
     setBoxHeight(dims.boxHeight);
     setPortWidth(defaults.recommendedPortWidthIn);
     setTuningFrequency(defaults.recommendedTuningHz);
-    setNetAirSpace(defaults.recommendedNetVolume * subCountFromQuantity(qty));
+    setNetAirSpace(suggestNetVolume(size, qty));
   }
 
   // ─── Live pricing via app-proxy API (debounced) ────────────────────────
@@ -458,6 +471,12 @@ export default function CustomEnclosureDesigner() {
     && Number.isFinite(subwooferOffsetRange.yMax)
     && subwooferOffsetRange.xMin <= subwooferOffsetRange.xMax
     && subwooferOffsetRange.yMin <= subwooferOffsetRange.yMax;
+  const subwooferXRange: PositionRange | undefined = subwooferOffsetRange
+    ? { min: subwooferOffsetRange.xMin, max: subwooferOffsetRange.xMax }
+    : undefined;
+  const subwooferYRange: PositionRange | undefined = subwooferOffsetRange
+    ? { min: subwooferOffsetRange.yMin, max: subwooferOffsetRange.yMax }
+    : undefined;
   const subwooferPlacementCheck = subwooferPositionAvailable
     ? checkSubwooferPlacement(inputs, calculations, cutList)
     : null;
@@ -534,8 +553,14 @@ export default function CustomEnclosureDesigner() {
   const terminalRange = isNoTerminalCup
     ? null
     : terminalOffsetRange(inputs, calculations, cutList, currentTerminalPanel);
-  const minTerminalOffset = terminalRange?.min ?? 0;
-  const maxTerminalOffset = terminalRange?.max ?? 0;
+  // The box and its label take the ends the cup's own check accepts: an end the check refuses only
+  // by a computer's hair moves a thousandth inward (a top-panel cup's -4.916 becomes -4.915).
+  const acceptedTerminalRange = terminalRange
+    ? acceptedRange(terminalRange, (x) =>
+        checkTerminalPlacement(inputs, calculations, cutList, currentTerminalPanel, x).safe)
+    : null;
+  const minTerminalOffset = acceptedTerminalRange?.min ?? 0;
+  const maxTerminalOffset = acceptedTerminalRange?.max ?? 0;
   // A cup placed by hand must pass the check the cutting files make (the Top is checked above).
   const customTerminalSafe = !isTerminalCustomized || isNoTerminalCup
     || currentTerminalPanel === 'Top' || terminalPlacementCheck.safe;
@@ -588,10 +613,12 @@ export default function CustomEnclosureDesigner() {
     windowOrientation: currentWindowOrientation,
   });
   const windowRange = windowPlacementCheck?.range;
-
-  function roundToEighth(value: number) {
-    return Math.round(value / 0.125) * 0.125;
-  }
+  const windowXRange: PositionRange | undefined = windowRange
+    ? { min: windowRange.xMin, max: windowRange.xMax }
+    : undefined;
+  const windowYRange: PositionRange | undefined = windowRange
+    ? { min: windowRange.yMin, max: windowRange.yMax }
+    : undefined;
 
   function roundOffset(value: number) {
     return Math.round(value * 1000) / 1000;
@@ -803,10 +830,11 @@ export default function CustomEnclosureDesigner() {
   // those numbers directly in the Dimensions card right below.
   const reviewFields = useMemo(() => {
     return {
+      // The volume keeps two places (Andrew, December 8); the other figures have three at most.
       volume: `${round(inputs.netAirSpace, 2)} cu ft`,
-      tuning: `${round(inputs.tuningFrequency, 0)} Hz`,
-      portArea: `${round(calculations.portArea, 1)} sq in`,
-      portPerCube: `${round(calculations.sqInPerCube, 1)} sq in/cu ft`,
+      tuning: `${formatFigure(inputs.tuningFrequency)} Hz`,
+      portArea: `${formatFigure(calculations.portArea)} sq in`,
+      portPerCube: `${formatFigure(calculations.sqInPerCube)} sq in/cu ft`,
       subFit: calculations.baffleCheck.status,
       subFitOk: calculations.baffleCheck.status === 'OK',
       subPosition: subwooferPositionAvailable
@@ -1232,8 +1260,8 @@ export default function CustomEnclosureDesigner() {
                             ? (oldIntH - capThickness)
                             : (oldIntH + capThickness);
                           if (oldIntH > 0 && newIntH > 0 && inputs.portWidth > 0) {
-                            const raw = inputs.portWidth * (oldIntH / newIntH);
-                            const newPortWidth = Math.round(raw * 100) / 100;
+                            // Three places, the calculator's rule: 1.5 becomes 1.585 and comes back to 1.5.
+                            const newPortWidth = flushPortWidth(inputs.portWidth, oldIntH, newIntH);
                             setInputs({ recessedMounting: next || undefined, portWidth: newPortWidth });
                             return;
                           }
@@ -1313,49 +1341,33 @@ export default function CustomEnclosureDesigner() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 mt-2">
                   <Field
-                    label={`X offset${windowRange
-                      ? ` (${windowRange.xMin.toFixed(2)} to ${windowRange.xMax.toFixed(2)})`
-                      : ''}`}
+                    label={`X offset${windowXRange ? ` ${rangeLabel(windowXRange)}` : ''}`}
                   >
-                    <NumberInput
+                    <PositionInput
                       value={inputs.windowXOffset ?? 0}
-                      onChange={(v) => {
+                      range={windowXRange}
+                      onCommit={(v) => {
                         setHasInteracted(true);
-                        const snapped = roundToEighth(v);
-                        const clamped = windowRange
-                          ? Math.max(windowRange.xMin, Math.min(windowRange.xMax, snapped))
-                          : snapped;
-                        setInputs({ windowXOffset: roundOffset(clamped) });
+                        setInputs({ windowXOffset: v });
                       }}
-                      min={windowRange?.xMin}
-                      max={windowRange?.xMax}
-                      step={0.125}
                     />
                   </Field>
                   <Field
-                    label={`Y offset${windowRange
-                      ? ` (${windowRange.yMin.toFixed(2)} to ${windowRange.yMax.toFixed(2)})`
-                      : ''}`}
+                    label={`Y offset${windowYRange ? ` ${rangeLabel(windowYRange)}` : ''}`}
                   >
-                    <NumberInput
+                    <PositionInput
                       value={inputs.windowYOffset ?? 0}
-                      onChange={(v) => {
+                      range={windowYRange}
+                      onCommit={(v) => {
                         setHasInteracted(true);
-                        const snapped = roundToEighth(v);
-                        const clamped = windowRange
-                          ? Math.max(windowRange.yMin, Math.min(windowRange.yMax, snapped))
-                          : snapped;
-                        setInputs({ windowYOffset: roundOffset(clamped) });
+                        setInputs({ windowYOffset: v });
                       }}
-                      min={windowRange?.yMin}
-                      max={windowRange?.yMax}
-                      step={0.125}
                     />
                   </Field>
                 </div>
                 <p className="mt-1 text-[11px] text-text-muted">
-                  Plate: {round(windowDimensions.plateW, 2)}&quot; x {round(windowDimensions.plateH, 2)}&quot;.
-                  Cutout: {round(windowDimensions.cutoutW, 2)}&quot; x {round(windowDimensions.cutoutH, 2)}&quot;.
+                  Plate: {formatFigure(windowDimensions.plateW)}&quot; x {formatFigure(windowDimensions.plateH)}&quot;.
+                  Cutout: {formatFigure(windowDimensions.cutoutW)}&quot; x {formatFigure(windowDimensions.cutoutH)}&quot;.
                 </p>
                 {windowPlacementCheck?.shrunk && (
                   <p className="mt-1 text-[11px] text-amber-300/80">
@@ -1405,7 +1417,7 @@ export default function CustomEnclosureDesigner() {
                 Default: <span className="text-neutral-300 font-mono">{terminalPanelLabel(resolvedTerminalPanel, inputs)}</span>{' '}
                 panel,
                 {inputs.enclosureConfiguration === 'Subs Up/Port Up' && currentTerminalPanel === 'Side Left'
-                  ? ` centered across the panel, offset ${currentTerminalOffset.toFixed(3)}″ along its depth to clear the port.`
+                  ? ` centered across the panel, offset ${formatFigure(currentTerminalOffset)}″ along its depth to clear the port.`
                   : ' centered, opening starts 2.125″ from the panel bottom.'}
                 {' '}Check &ldquo;Customize&rdquo; to override or skip.
               </p>
@@ -1437,23 +1449,16 @@ export default function CustomEnclosureDesigner() {
                   {!isNoTerminalCup && (
                     <Field
                       label={`X offset${terminalRange
-                        ? ` (${minTerminalOffset.toFixed(2)}″ to ${maxTerminalOffset.toFixed(2)}″)`
+                        ? ` ${rangeLabel({ min: minTerminalOffset, max: maxTerminalOffset }, '″')}`
                         : ''}`}
                     >
-                      <NumberInput
+                      <PositionInput
                         value={currentTerminalOffset}
-                        onChange={(v) => {
+                        range={{ min: minTerminalOffset, max: maxTerminalOffset }}
+                        onCommit={(v) => {
                           setHasInteracted(true);
-                          const snapped = Math.round(v / 0.125) * 0.125;
-                          const clamped = Math.max(
-                            minTerminalOffset,
-                            Math.min(maxTerminalOffset, snapped),
-                          );
-                          setInputs({ terminalXOffset: clamped });
+                          setInputs({ terminalXOffset: v });
                         }}
-                        min={minTerminalOffset}
-                        max={maxTerminalOffset}
-                        step={0.125}
                       />
                     </Field>
                   )}
@@ -1682,7 +1687,8 @@ export default function CustomEnclosureDesigner() {
               />
             </Field>
             <Field label="Width (auto)">
-              <ReadOnlyInput value={round(calculations.boxWidth, 2)} />
+              {/* The built width: the calculated width rounded up to an eighth, as the Top is cut. */}
+              <ReadOnlyInput value={builtWidthText(calculations.boxWidth)} />
             </Field>
           </div>
         </section>
@@ -1715,36 +1721,24 @@ export default function CustomEnclosureDesigner() {
               <>
                 {subwooferOffsetRangeValid ? (
                   <div className="grid grid-cols-2 gap-3">
-                  <Field label={`X offset${subwooferOffsetRange ? ` (${subwooferOffsetRange.xMin.toFixed(2)} to ${subwooferOffsetRange.xMax.toFixed(2)})` : ''}`}>
-                    <NumberInput
+                  <Field label={`X offset${subwooferXRange ? ` ${rangeLabel(subwooferXRange)}` : ''}`}>
+                    <PositionInput
                       value={inputs.subwooferXOffset ?? 0}
-                      onChange={(value) => {
+                      range={subwooferXRange}
+                      onCommit={(value) => {
                         setHasInteracted(true);
-                        const snapped = roundToEighth(value);
-                        const clamped = subwooferOffsetRange
-                          ? Math.max(subwooferOffsetRange.xMin, Math.min(subwooferOffsetRange.xMax, snapped))
-                          : snapped;
-                        setInputs({ subwooferXOffset: roundOffset(clamped) });
+                        setInputs({ subwooferXOffset: value });
                       }}
-                      min={subwooferOffsetRange?.xMin}
-                      max={subwooferOffsetRange?.xMax}
-                      step={0.125}
                     />
                   </Field>
-                  <Field label={`Y offset${subwooferOffsetRange ? ` (${subwooferOffsetRange.yMin.toFixed(2)} to ${subwooferOffsetRange.yMax.toFixed(2)})` : ''}`}>
-                    <NumberInput
+                  <Field label={`Y offset${subwooferYRange ? ` ${rangeLabel(subwooferYRange)}` : ''}`}>
+                    <PositionInput
                       value={inputs.subwooferYOffset ?? 0}
-                      onChange={(value) => {
+                      range={subwooferYRange}
+                      onCommit={(value) => {
                         setHasInteracted(true);
-                        const snapped = roundToEighth(value);
-                        const clamped = subwooferOffsetRange
-                          ? Math.max(subwooferOffsetRange.yMin, Math.min(subwooferOffsetRange.yMax, snapped))
-                          : snapped;
-                        setInputs({ subwooferYOffset: roundOffset(clamped) });
+                        setInputs({ subwooferYOffset: value });
                       }}
-                      min={subwooferOffsetRange?.yMin}
-                      max={subwooferOffsetRange?.yMax}
-                      step={0.125}
                     />
                   </Field>
                   </div>
@@ -1960,6 +1954,84 @@ function NumberInput({
       onChange={(e) => {
         const v = parseFloat(e.target.value);
         if (Number.isFinite(v)) onChange(v);
+      }}
+    />
+  );
+}
+
+/**
+ * A window, terminal cup or subwoofer position. The customer types freely; the figure moves to
+ * the nearest eighth, held inside the range, when they leave the box or press Enter (an end typed
+ * as the label writes it is kept). Esc puts the old figure back. A box nobody typed in is never
+ * moved, so a plain Tab through it keeps a position the program chose (an automatic cup offset
+ * such as -0.495). The up and down arrows, and the box's own buttons, move it to the next eighth
+ * inside the range at once; an arrow after typing takes the typed figure as Enter would first.
+ */
+function PositionInput({
+  value,
+  range,
+  onCommit,
+}: {
+  value: number;
+  range?: PositionRange | null;
+  onCommit: (v: number) => void;
+}) {
+  // The text typed since the box took the cursor; null while nothing was typed.
+  const [draft, setDraft] = useState<string | null>(null);
+  // True while a mouse or finger is down on the box: a change then comes from its own buttons.
+  const pressedRef = useRef(false);
+  const shown = positionText(value, range);
+  const bounds = stepperBounds(range);
+
+  function commit(text: string | null) {
+    setDraft(null);
+    if (text === null || text === shown) return;
+    const typed = parseFloat(text);
+    if (Number.isFinite(typed)) onCommit(snapPosition(typed, range));
+  }
+
+  return (
+    <input
+      type="number"
+      className="select-base"
+      value={draft ?? shown}
+      min={bounds.min}
+      max={bounds.max}
+      step={POSITION_STEP}
+      onPointerDown={() => {
+        pressedRef.current = true;
+      }}
+      onPointerUp={() => {
+        pressedRef.current = false;
+      }}
+      onChange={(event) => {
+        if (pressedRef.current) {
+          commit(event.target.value);
+          return;
+        }
+        setDraft(event.target.value);
+      }}
+      onBlur={() => {
+        pressedRef.current = false;
+        commit(draft);
+      }}
+      onKeyDown={(event) => {
+        pressedRef.current = false;
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          commit(draft);
+        } else if (event.key === 'Escape') {
+          if (draft !== null) {
+            event.preventDefault();
+            setDraft(null);
+          }
+        } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault();
+          const typed = draft === null ? NaN : parseFloat(draft);
+          const from = Number.isFinite(typed) ? snapPosition(typed, range) : value;
+          setDraft(null);
+          onCommit(stepPosition(from, event.key === 'ArrowUp' ? 1 : -1, range));
+        }
       }}
     />
   );

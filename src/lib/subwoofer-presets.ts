@@ -11,6 +11,8 @@
  * the calculator's full database, simpler shape.
  */
 
+import { roundToPlaces } from '@adireaudio/enclosure-engine';
+
 export type SubwooferBrand =
   | 'Sundown Audio'
   | 'DC Audio'
@@ -169,7 +171,17 @@ export function suggestBoxDimensions(
   // Floor: don't go shallower than ~10" or sub OD + 2" (whichever is more)
   const minDepth = Math.max(10, defaults.outsideDiameter * 0.85 + 2);
   return {
-    boxDepth: Math.max(boxDepth, minDepth),
+    // Three places at most: 10.5 x 0.85 + 2 is 10.924999999999999 to the computer, 10.925 here.
+    boxDepth: roundToPlaces(Math.max(boxDepth, minDepth)),
     boxHeight,
   };
+}
+
+/**
+ * The starting net volume for a size and quantity, with at most three places: 1.6 cu ft x 3
+ * is 4.800000000000001 to the computer and 4.8 here.
+ */
+export function suggestNetVolume(size: SupportedSize, quantity: SubQuantityWord): number {
+  const defaults = SIZE_DEFAULTS[size] ?? SIZE_DEFAULTS['12"'];
+  return roundToPlaces(defaults.recommendedNetVolume * subCountFromQuantity(quantity));
 }
