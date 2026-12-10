@@ -1,6 +1,6 @@
 # BHS Enclosure Designer App
 
-**December 10, 2026 box sizes, release 1 (built locally, not released):** shared engine
+**December 10, 2026 box sizes, release 1 (released):** shared engine
 `133ab3e7f0e7173ec353af6c15066076331915e3` writes every figure a customer reads with at
 most three decimal places (a whole number keeps one: 14.0) and the width as built, rounded
 up to an eighth of an inch (31.5, not 31.44). The Width box, the Summary (a typed tuning of
@@ -19,7 +19,10 @@ which its check refuses by a computer's hair). The order's offset lines round as
 snapshot does (-6.0625 is -6.062 in both). Ticking flush mounting on a Subs Up/Port Back
 design keeps three places in the port width (1.585, was 1.58). Prices, geometry, the shipping
 weight and the private production snapshot are unchanged. Tests (51), engine parity, type
-check and production build pass.
+check and production build pass. GitHub CI passed and production reports the same engine.
+Live Shopify checks confirmed fractional tuning, the three-place flush-port adjustment and
+position snapping on leaving a field. The paired release and restart details are in the
+[calculator's rounding record](https://github.com/adireaudio8/enclosure-calculator-web/blob/main/docs/BOX_SIZE_ROUNDING_2026-12-09.md#release-status-and-where-to-resume).
 
 **December 1, 2026 security update:** Next.js moved from 16.2.7 to 16.4.6, the version
 the calculator has run since November 25, and the other packages the audit flagged
