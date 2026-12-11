@@ -68,9 +68,7 @@ const typed: EnclosureInputs = {
 const calculated = calculateEnclosure(sanitizeCustomerEnclosureInputs(typed));
 const twoPlaces = (value: number) => Math.round(value * 100) / 100;
 
-// The specs the page sends beside the inputs, as it always has: two places (the width as
-// calculated), the tuning whole. They feed the shipping weight and the private snapshot, which this
-// release leaves as they are.
+// The page sends these specs beside the inputs. The private snapshot keeps them for compatibility.
 const pageSpecs = {
   size: '12"',
   quantity: 'Single',
@@ -88,11 +86,11 @@ const pageSpecs = {
   customLogoRequest: '',
 };
 
-async function checkout(inputs: EnclosureInputs) {
+async function checkout(inputs: EnclosureInputs, designSpecs = pageSpecs) {
   const res = await POST(new Request('https://designer.example.test/apps/enclosure-designer/api/checkout', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ inputs, designSpecs: pageSpecs }),
+    body: JSON.stringify({ inputs, designSpecs }),
   }));
   expect(res.status, await res.clone().text()).toBe(200);
   const call = shopify.calls.at(-1);
@@ -137,15 +135,22 @@ describe('the website order writes the box the way it is built', () => {
     expect(details).not.toMatch(/\d\.\d{4,}/);
   });
 
-  it('keeps the shipping weight and the private snapshot as they were (release 2 and the office)', async () => {
-    const input = await checkout(typed);
-    const expectedWeight = Math.max(35, Math.round(((pageSpecs.boxWidth * pageSpecs.boxHeight * pageSpecs.boxDepth) / 1728) * 32));
+  it('estimates whole-pound shipping weight from the server dimensions and keeps the private snapshot', async () => {
+    const staleSpecs = { ...pageSpecs, boxWidth: 18, boxHeight: 14, boxDepth: 15 };
+    // This box weighs 109 lb using the raw width and 111 lb if all three axes are rounded.
+    const inputs = { ...typed, boxHeight: 16.1875, boxDepth: 18.1875 };
+    const input = await checkout(inputs, staleSpecs);
+    const expectedWeight = 110;
     expect(input.lineItems[0].weight.value).toBe(expectedWeight);
+    const details = input.metafields.find((field) => field.key === 'production_details')?.value ?? '';
+    expect(details).toContain('Estimated shipping weight: ' + expectedWeight + ' lb');
     const snapshot = JSON.parse(input.metafields.find((field) => field.key === 'production_snapshot')?.value ?? '{}');
-    expect(snapshot.designSpecs.boxWidth).toBe(pageSpecs.boxWidth);
+    expect(snapshot.designSpecs.boxWidth).toBe(staleSpecs.boxWidth);
+    expect(snapshot.designSpecs.boxHeight).toBe(staleSpecs.boxHeight);
+    expect(snapshot.designSpecs.boxDepth).toBe(staleSpecs.boxDepth);
     expect(snapshot.designSpecs.tuningFreq).toBe(33);
     expect(snapshot.estimatedWeightPounds).toBe(expectedWeight);
-    expect(snapshot.calculations.portArea).toBe(twoPlaces(calculated.portArea));
+    expect(snapshot.calculations.portArea).toBe(twoPlaces(calculateEnclosure(sanitizeCustomerEnclosureInputs(inputs)).portArea));
   });
 
   it('writes a whole-number tuning with one decimal', async () => {

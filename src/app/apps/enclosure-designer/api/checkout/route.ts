@@ -7,6 +7,7 @@ import {
   generateCutList,
   resolveTerminalPanel,
   resolveTerminalPlacementOffset,
+  roundUpToEighth,
   terminalPanelLabel,
   resolveWindowDimensions,
   resolveWindowPanel,
@@ -66,8 +67,8 @@ function attr(key: string, value: unknown) {
   };
 }
 
-function estimateShippingWeightPounds(specs: DesignSpecs) {
-  const externalVolumeCuFt = (specs.boxWidth * specs.boxHeight * specs.boxDepth) / 1728;
+function estimateShippingWeightPounds(boxWidth: number, boxHeight: number, boxDepth: number) {
+  const externalVolumeCuFt = (roundUpToEighth(boxWidth) * boxHeight * boxDepth) / 1728;
   return Math.max(35, Math.round(externalVolumeCuFt * 32));
 }
 
@@ -243,7 +244,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const estimatedWeightPounds = estimateShippingWeightPounds(specs);
+  const estimatedWeightPounds = estimateShippingWeightPounds(calculations.boxWidth, inputs.boxHeight, inputs.boxDepth);
   const terminalPanel = resolveTerminalPanel(inputs);
   const terminalOffset = terminalPanel === 'None' ? 0
     : resolveTerminalPlacementOffset(inputs, calculations, generateCutList(inputs, calculations), terminalPanel);
