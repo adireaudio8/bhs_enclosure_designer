@@ -17,9 +17,10 @@
  *   - any cost / cut-list / DXF download surfaces
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { focusDesignerPreviewToggle, observeDesignerViewerControls } from '@/lib/designer-viewer-accessibility';
 import {
   trackDesignerView,
   trackDesignerFirstInteraction,
@@ -199,6 +200,18 @@ export default function CustomEnclosureDesigner() {
   const [topLogoSelection, setTopLogoSelection] = useState(TOP_LOGO_MATCH_BRAND);
   const [customLogoRequest, setCustomLogoRequest] = useState('');
   const designerRootRef = useRef<HTMLDivElement>(null);
+  const viewerShellRef = useRef<HTMLDivElement>(null);
+  const [viewerExpanded, setViewerExpanded] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!viewerShellRef.current) return;
+    return observeDesignerViewerControls(viewerShellRef.current, viewerExpanded);
+  }, [viewerExpanded]);
+
+  function toggleViewerExpanded() {
+    setViewerExpanded((current) => !current);
+    focusDesignerPreviewToggle(viewerShellRef.current);
+  }
 
   useEffect(() => {
     if (window.parent === window) return;
@@ -874,17 +887,31 @@ export default function CustomEnclosureDesigner() {
           {/* 3D viewer — left column row 1. Capped at 480px tall so the
               16:9 box doesn't push everything below the fold on small
               laptop screens (1366×768). */}
-          <div className="space-y-2">
-            <div className="bhs-viewer-shell w-full bg-neutral-900 border border-neutral-800 rounded-lg overflow-hidden h-[clamp(300px,48vh,520px)]">
-              <EnclosureViewer3D />
+          <div className={viewerExpanded ? 'space-y-2 lg:col-span-2 lg:row-start-1' : 'space-y-2'}>
+            <div
+              ref={viewerShellRef}
+              className={'bhs-viewer-shell w-full bg-neutral-900 border border-neutral-800 rounded-lg overflow-hidden ' +
+                (viewerExpanded ? 'h-[560px] sm:h-[680px]' : 'h-[clamp(300px,48vh,520px)]')}
+              onKeyDown={(event) => {
+                if (viewerExpanded && event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setViewerExpanded(false);
+                  focusDesignerPreviewToggle(viewerShellRef.current);
+                }
+              }}
+            >
+              <EnclosureViewer3D onPopout={toggleViewerExpanded} />
             </div>
             <p className="text-xs text-text-muted">
               Drag to rotate • scroll • right-click to pan
+              {viewerExpanded && ' • Press Escape to restore the preview'}
             </p>
           </div>
 
-          {/* Right column wrapper — spans rows 1-2 in col 2 on lg */}
-          <div className="lg:row-span-3 lg:col-start-2 lg:row-start-1 flex flex-col gap-2">
+          {/* Right column wrapper starts beneath the expanded viewer on lg. */}
+          <div className={'lg:row-span-3 lg:col-start-2 flex flex-col gap-2 ' +
+            (viewerExpanded ? 'lg:row-start-2' : 'lg:row-start-1')}>
           <section className="bg-neutral-900 border border-neutral-800 rounded-lg p-3">
               <h2 className="text-xs font-bold text-text-muted uppercase tracking-wider mb-2">
                 Configuration
@@ -1850,6 +1877,24 @@ export default function CustomEnclosureDesigner() {
         }
         :global(.bhs-viewer-shell button:hover) {
           background: rgb(64 64 64);
+        }
+        :global(.bhs-viewer-shell button[aria-pressed="true"]),
+        :global(.bhs-viewer-shell button[aria-expanded="true"]) {
+          background: rgb(153 27 27);
+          box-shadow: inset 0 0 0 1px currentColor;
+        }
+        :global(.bhs-viewer-shell button:focus-visible) {
+          outline: 2px solid white;
+          outline-offset: 1px;
+        }
+        @media (forced-colors: active) {
+          :global(.bhs-viewer-shell button[aria-pressed="true"]),
+          :global(.bhs-viewer-shell button[aria-expanded="true"]) {
+            border: 1px solid ButtonText;
+          }
+          :global(.bhs-viewer-shell button:focus-visible) {
+            outline-color: Highlight;
+          }
         }
         :global(.bhs-viewer-shell [data-enclosure-canvas]) {
           flex: 1 1 0;
